@@ -1,5 +1,5 @@
 import pytest
-from textual.widgets import DataTable
+from textual.widgets import DataTable, Input
 
 from ssh_locker.app import SshLockerApp
 from ssh_locker.connect import build_launch
@@ -95,3 +95,55 @@ async def test_enter_on_config_row_connects_by_alias(vault, config):
     conn = app.return_value
     assert conn.name == "web" and conn.imported
     assert build_launch(conn)[0][-2:] == ["--", "web"]
+
+
+# -- edit promotes, delete refuses -----------------------------------------------
+
+
+async def test_edit_config_row_adds_password_and_saves(vault, config):
+    app = SshLockerApp(vault, ssh_config_path=config)
+    async with app.run_test(size=SIZE) as pilot:
+        await pilot.press("e")
+        app.screen.query_one("#password", Input).value = "s3cret"
+        await pilot.click("#save")
+        await pilot.pause()
+        assert len(app.screen_stack) == 1
+        assert app.query_one(DataTable).row_count == 2
+    assert persisted(vault) == [
+        Connection("web", "web.example.com", 2222, "deploy", "s3cret", imported=True)
+    ]
+
+
+async def test_edit_config_row_cancel_leaves_vault_empty(vault, config):
+    app = SshLockerApp(vault, ssh_config_path=config)
+    async with app.run_test(size=SIZE) as pilot:
+        await pilot.press("e")
+        await pilot.click("#cancel")
+        await pilot.pause()
+        assert app.query_one(DataTable).row_count == 2
+    assert persisted(vault) == []
+
+
+async def test_delete_config_row_refused(vault, config):
+    app = SshLockerApp(vault, ssh_config_path=config)
+    async with app.run_test(size=SIZE) as pilot:
+        await pilot.press("d")
+        await pilot.pause()
+        assert len(app.screen_stack) == 1
+        assert app.query_one(DataTable).row_count == 2
+        assert any("~/.ssh/config" in n.message for n in app._notifications)
+    assert persisted(vault) == []
+
+
+async def test_delete_saved_row_still_works(vault, config):
+    vault.connections.append(Connection("mine", "m.example"))
+    vault.save()
+    app = SshLockerApp(vault, ssh_config_path=config)
+    async with app.run_test(size=SIZE) as pilot:
+        await pilot.press("d")
+        await pilot.pause()
+        assert len(app.screen_stack) == 2
+        await pilot.press("y")
+        await pilot.pause()
+        assert app.query_one(DataTable).row_count == 2
+    assert persisted(vault) == []

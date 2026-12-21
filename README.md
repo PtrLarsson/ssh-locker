@@ -49,6 +49,7 @@ unavailable. It stays unlocked until you quit.
 | e        | Edit the selected connection                  |
 | d        | Delete the selected connection (asks first)   |
 | i        | Import hosts from `~/.ssh/config`             |
+| r        | Rescan `~/.ssh/config` for new aliases        |
 | p        | Change the master password                    |
 | q        | Quit                                          |
 
@@ -61,9 +62,17 @@ password, even if you unlocked with Touch ID. The vault is re-encrypted
 with a fresh salt, and an existing Touch ID shortcut is updated (one you
 deleted is not recreated).
 
-Imported hosts have no password and connect with `ssh <alias>`, so your
+Hosts from your `~/.ssh/config` appear in the list automatically, dimmed,
+below your saved connections. The Alias column shows the `ssh` alias each
+connection corresponds to (saved connections are matched by host, port and
+user). The config is scanned at start and again with `r`; it is never
+modified, and nothing is written to the vault until you save one with Edit.
+Delete does not apply to these rows: remove the alias from the config instead.
+
+Config hosts have no password and connect with `ssh <alias>`, so your
 `~/.ssh/config` settings (keys, jump hosts, …) still apply. Add a password
-with Edit if you want one filled in automatically.
+with Edit if you want one filled in automatically; saving stores the host in
+the vault. `i` still imports hosts into the vault in bulk.
 
 ## Where the data lives and how it is protected
 

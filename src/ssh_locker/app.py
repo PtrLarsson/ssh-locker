@@ -158,16 +158,29 @@ class SshLockerApp(App[Connection | None]):
             return
 
         def done(conn: Connection | None) -> None:
-            if conn is not None:
-                index = self.vault.connections.index(current)
-                self.vault.connections[index] = conn
-                self._persist()
+            if conn is None:
+                return
+            for index, saved in enumerate(self.vault.connections):
+                if saved is current:
+                    self.vault.connections[index] = conn
+                    break
+            else:
+                # A row listed live from ~/.ssh/config: saving makes it saved.
+                self.vault.connections.append(conn)
+            self._persist()
 
         self.push_screen(ConnectionForm(self.vault.connections, current), done)
 
     def action_delete(self) -> None:
         current = self.selected()
         if current is None:
+            return
+        if not any(saved is current for saved in self.vault.connections):
+            self.notify(
+                f"'{current.name}' is defined in ~/.ssh/config; remove it there",
+                severity="warning",
+                markup=False,
+            )
             return
 
         def done(confirmed: bool | None) -> None:
