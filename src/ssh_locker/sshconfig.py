@@ -29,7 +29,7 @@ def _lines(path: Path, seen: set[Path]) -> Iterator[tuple[str, list[str]]]:
             return
         seen.add(resolved)
         text = path.read_text()
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return
 
     for raw in text.splitlines():
@@ -100,11 +100,14 @@ def parse_ssh_config(path: Path | None = None) -> list[ImportedHost]:
 
 def config_rows(hosts: list[ImportedHost], saved_names: set[str]) -> list[Connection]:
     """Unsaved connections for config aliases not already saved by name."""
-    return [
-        Connection(h.alias, h.hostname, h.port, h.user, None, imported=True)
-        for h in hosts
-        if h.alias not in saved_names
-    ]
+    rows: list[Connection] = []
+    seen = set(saved_names)
+    for h in hosts:
+        # ssh uses the first matching Host block, so a repeated alias is one row.
+        if h.alias not in seen:
+            seen.add(h.alias)
+            rows.append(Connection(h.alias, h.hostname, h.port, h.user, None, imported=True))
+    return rows
 
 
 def alias_for(conn: Connection, hosts: list[ImportedHost]) -> str:

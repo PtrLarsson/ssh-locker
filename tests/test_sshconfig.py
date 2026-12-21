@@ -117,3 +117,26 @@ def test_alias_for_first_alias_wins():
         ImportedHost("b", "h.example", 22, "u"),
     ]
     assert alias_for(Connection("x", "h.example", 22, "u"), hosts) == "a"
+
+
+def test_non_utf8_config_is_skipped_not_fatal(tmp_path):
+    path = write(tmp_path, "")
+    path.write_bytes(b"Host web\n  HostName w\xe9b.example\n")
+    assert parse_ssh_config(path) == []
+
+
+def test_non_utf8_include_is_skipped_rest_still_read(tmp_path):
+    bad = tmp_path / "bad.conf"
+    bad.write_bytes(b"Host bad\n  HostName w\xe9b.example\n")
+    path = write(tmp_path, f"Include {bad}\nHost ok\n  HostName ok.example\n")
+    assert [h.alias for h in parse_ssh_config(path)] == ["ok"]
+
+
+def test_config_rows_drops_repeated_alias_keeping_first():
+    hosts = [
+        ImportedHost("web", "a.example", 22, ""),
+        ImportedHost("web", "b.example", 22, "bob"),
+    ]
+    assert config_rows(hosts, set()) == [
+        Connection("web", "a.example", 22, "", None, imported=True)
+    ]
