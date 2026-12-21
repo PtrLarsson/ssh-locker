@@ -43,7 +43,8 @@ async def test_import_selected_hosts_added_as_imported(vault, config):
         await pilot.click("#import")
         await pilot.pause()
         assert len(app.screen_stack) == 1
-        assert app.query_one(DataTable).row_count == 1
+        # web is now saved; db is still listed live from the config
+        assert app.query_one(DataTable).row_count == 2
     assert persisted(vault) == [
         Connection("web", "web.example.com", 2222, "deploy", None, imported=True)
     ]

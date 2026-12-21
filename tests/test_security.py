@@ -252,7 +252,7 @@ async def test_markup_in_fields_is_shown_literally():
         await pilot.pause()
         row = app.query_one(DataTable).get_row_at(1)
         assert str(row[0]).strip() == "[red]x[/red]"
-        assert str(row[3]) == "[/oops] [link=x]y"
+        assert str(row[4]) == "[/oops] [link=x]y"
         app.export_screenshot()  # forces a full render
 
 

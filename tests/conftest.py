@@ -12,3 +12,13 @@ def fast_kdf(request, monkeypatch):
     """
     if "real_kdf" not in request.keywords:
         monkeypatch.setattr(vault_mod, "KDF_LOG2_N", 14)
+
+
+@pytest.fixture(autouse=True)
+def no_real_ssh_config(tmp_path_factory, monkeypatch):
+    """Never read the developer's real ~/.ssh/config during tests."""
+    import ssh_locker.sshconfig as sshconfig
+
+    monkeypatch.setattr(
+        sshconfig, "DEFAULT_CONFIG", tmp_path_factory.mktemp("sshhome") / "config"
+    )

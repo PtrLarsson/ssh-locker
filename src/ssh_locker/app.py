@@ -14,14 +14,21 @@ from ssh_locker.screens import (
     ConnectionForm,
     ImportScreen,
 )
-from ssh_locker.sshconfig import ImportedHost, parse_ssh_config
+from ssh_locker.sshconfig import (
+    ImportedHost,
+    alias_for,
+    config_rows,
+    parse_ssh_config,
+)
 from ssh_locker.vault import Vault, VaultError
 
-def name_cell(conn: Connection) -> Text:
+def name_cell(conn: Connection, style: str = "") -> Text:
     """The name, led by its colour square (blank when it has no colour)."""
     if conn.color in COLORS:
-        return Text.assemble(("\u25a0", COLORS[conn.color]), " ", conn.name)
-    return Text(f"  {conn.name}")
+        return Text.assemble(
+            ("\u25a0", COLORS[conn.color]), " ", (conn.name, style)
+        )
+    return Text(f"  {conn.name}", style=style)
 
 
 MAIN_ACTIONS = {
@@ -30,6 +37,7 @@ MAIN_ACTIONS = {
     "edit",
     "delete",
     "import_hosts",
+    "refresh",
     "change_password",
     "quit",
 }
@@ -43,6 +51,7 @@ class SshLockerApp(App[Connection | None]):
         Binding("e", "edit", "Edit"),
         Binding("d", "delete", "Delete"),
         Binding("i", "import_hosts", "Import"),
+        Binding("r", "refresh", "Refresh"),
         Binding("p", "change_password", "Password"),
         Binding("q", "quit", "Quit"),
     ]
@@ -51,6 +60,7 @@ class SshLockerApp(App[Connection | None]):
         super().__init__()
         self.vault = vault
         self._ssh_config_path = ssh_config_path
+        self._config_hosts: list[ImportedHost] = []
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -65,8 +75,8 @@ class SshLockerApp(App[Connection | None]):
 
     def on_mount(self) -> None:
         table = self.query_one(DataTable)
-        table.add_columns("Name", "Host:Port", "User", "Comment")
-        self.refresh_table()
+        table.add_columns("Name", "Alias", "Host:Port", "User", "Comment")
+        self.scan_config()
         table.focus()
 
     def _fatal_error(self) -> None:
@@ -91,23 +101,40 @@ class SshLockerApp(App[Connection | None]):
         table = self.query_one(DataTable)
         cursor = table.cursor_row
         table.clear()
-        for conn in self.vault.connections:
+        saved = len(self.vault.connections)
+        for index, conn in enumerate(self.rows()):
             # Text cells are shown literally; plain strings would be parsed
             # as markup, and "[/x]" in a name or comment would crash the list.
+            # Rows past the vault's come from ~/.ssh/config and are dimmed.
+            style = "dim" if index >= saved else ""
             table.add_row(
-                name_cell(conn),
-                Text(f"{conn.host}:{conn.port}"),
-                Text(conn.username),
-                Text(conn.comment),
+                name_cell(conn, style),
+                Text(alias_for(conn, self._config_hosts), style=style),
+                Text(f"{conn.host}:{conn.port}", style=style),
+                Text(conn.username, style=style),
+                Text(conn.comment, style=style),
             )
         if table.row_count:
             table.move_cursor(row=min(cursor, table.row_count - 1))
+
+    def scan_config(self) -> None:
+        self._config_hosts = parse_ssh_config(self._ssh_config_path)
+        self.refresh_table()
+
+    def rows(self) -> list[Connection]:
+        """Saved connections, then unsaved ones from ~/.ssh/config."""
+        saved = {c.name for c in self.vault.connections}
+        return [*self.vault.connections, *config_rows(self._config_hosts, saved)]
 
     def selected(self) -> Connection | None:
         table = self.query_one(DataTable)
         if not table.row_count:
             return None
-        return self.vault.connections[table.cursor_row]
+        return self.rows()[table.cursor_row]
+
+    def action_refresh(self) -> None:
+        self.scan_config()
+        self.notify("Config rescanned")
 
     def action_connect(self) -> None:
         conn = self.selected()
