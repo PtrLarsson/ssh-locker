@@ -1,4 +1,5 @@
-from ssh_locker.sshconfig import ImportedHost, parse_ssh_config
+from ssh_locker.models import Connection
+from ssh_locker.sshconfig import ImportedHost, alias_for, config_rows, parse_ssh_config
 
 
 def write(tmp_path, text, name="config"):
@@ -75,3 +76,44 @@ def test_missing_config_returns_empty(tmp_path):
 def test_case_insensitive_keywords_and_equals_syntax(tmp_path):
     path = write(tmp_path, "host=x\n  hostname=x.example\n  PORT 2022\n  user=me\n")
     assert parse_ssh_config(path) == [ImportedHost("x", "x.example", 2022, "me")]
+
+
+# -- config_rows / alias_for ---------------------------------------------------
+
+HOSTS = [
+    ImportedHost("web", "web.example.com", 2222, "deploy"),
+    ImportedHost("db", "db.example.com", 22, ""),
+]
+
+
+def test_config_rows_skips_saved_names():
+    rows = config_rows(HOSTS, {"web"})
+    assert rows == [Connection("db", "db.example.com", 22, "", None, imported=True)]
+    assert rows[0].imported is True and rows[0].password is None
+
+
+def test_config_rows_empty():
+    assert config_rows([], set()) == []
+
+
+def test_alias_for_imported_is_name():
+    conn = Connection("web", "web.example.com", 2222, "deploy", imported=True)
+    assert alias_for(conn, []) == "web"
+
+
+def test_alias_for_matches_host_user_port():
+    conn = Connection("x", "web.example.com", 2222, "deploy")
+    assert alias_for(conn, HOSTS) == "web"
+
+
+def test_alias_for_no_match_is_blank():
+    conn = Connection("x", "web.example.com", 22, "deploy")
+    assert alias_for(conn, HOSTS) == ""
+
+
+def test_alias_for_first_alias_wins():
+    hosts = [
+        ImportedHost("a", "h.example", 22, "u"),
+        ImportedHost("b", "h.example", 22, "u"),
+    ]
+    assert alias_for(Connection("x", "h.example", 22, "u"), hosts) == "a"

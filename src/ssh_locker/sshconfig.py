@@ -7,6 +7,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from ssh_locker.models import Connection
+
 DEFAULT_CONFIG = Path.home() / ".ssh" / "config"
 WILDCARD = re.compile(r"[*?!]")
 
@@ -94,3 +96,22 @@ def parse_ssh_config(path: Path | None = None) -> list[ImportedHost]:
             settings[keyword] = values[0]
     flush()
     return hosts
+
+
+def config_rows(hosts: list[ImportedHost], saved_names: set[str]) -> list[Connection]:
+    """Unsaved connections for config aliases not already saved by name."""
+    return [
+        Connection(h.alias, h.hostname, h.port, h.user, None, imported=True)
+        for h in hosts
+        if h.alias not in saved_names
+    ]
+
+
+def alias_for(conn: Connection, hosts: list[ImportedHost]) -> str:
+    """The ssh config alias a connection corresponds to, or "" if none."""
+    if conn.imported:
+        return conn.name
+    for h in hosts:
+        if (h.hostname, h.port, h.user) == (conn.host, conn.port, conn.username):
+            return h.alias
+    return ""
